@@ -3,30 +3,33 @@ package main
 import (
 	"log/slog"
 	"net/http"
+	"os"
 
 	"github.com/aveyuan/gwf"
 	"github.com/labstack/echo/v4"
-
 )
 
 func main() {
-
 	logger := slog.Default()
-	var restartChan = make(chan struct{})
-	var closeFunc = func() {
+	restartChan := make(chan struct{}, 1)
+	closeFunc := func() {
 		logger.Info("关闭资源1")
 		logger.Info("关闭资源2")
 	}
+
 	r := echo.New()
 	r.GET("/", func(c echo.Context) error {
-		return c.JSON(200, echo.Map{
+		return c.JSON(http.StatusOK, echo.Map{
 			"message": "pong",
 		})
 	})
 	r.GET("/restart", func(c echo.Context) error {
-		restartChan <- struct{}{}
-		return c.JSON(200, echo.Map{
-			"message": "pong",
+		select {
+		case restartChan <- struct{}{}:
+		default:
+		}
+		return c.JSON(http.StatusOK, echo.Map{
+			"message": "restarting",
 		})
 	})
 
@@ -35,5 +38,8 @@ func main() {
 		Handler: r,
 	}, gwf.WithCloseFunc(closeFunc), gwf.WithLogger(logger), gwf.WithRestartChan(restartChan))
 
-	server.Start()
+	if err := server.Start(); err != nil {
+		logger.Error("服务运行失败", "error", err)
+		os.Exit(1)
+	}
 }

@@ -1,16 +1,18 @@
 package main
 
 import (
+	"log/slog"
+	"net/http"
+	"os"
+
 	"github.com/aveyuan/gwf"
 	"github.com/gin-gonic/gin"
-	"net/http"
 )
 
 func main() {
-
 	r := gin.Default()
 	r.GET("/", func(c *gin.Context) {
-		c.JSON(200, gin.H{
+		c.JSON(http.StatusOK, gin.H{
 			"message": "pong",
 		})
 	})
@@ -20,5 +22,8 @@ func main() {
 		Handler: r,
 	})
 
-	server.Start()
+	if err := server.Start(); err != nil {
+		slog.Error("服务运行失败", "error", err)
+		os.Exit(1)
+	}
 }

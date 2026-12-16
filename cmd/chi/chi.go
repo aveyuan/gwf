@@ -3,27 +3,30 @@ package main
 import (
 	"log/slog"
 	"net/http"
+	"os"
+
 	"github.com/aveyuan/gwf"
 	"github.com/go-chi/chi/v5"
-
 )
 
 func main() {
-
 	logger := slog.Default()
-	var restartChan = make(chan struct{})
-	var closeFunc = func() {
+	restartChan := make(chan struct{}, 1)
+	closeFunc := func() {
 		logger.Info("关闭资源1")
 		logger.Info("关闭资源2")
 	}
-	r := chi.NewRouter()
 
+	r := chi.NewRouter()
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("welcome"))
+		_, _ = w.Write([]byte("welcome"))
 	})
 	r.Get("/restart", func(w http.ResponseWriter, r *http.Request) {
-		restartChan <- struct{}{}
-		w.Write([]byte("welcome"))
+		select {
+		case restartChan <- struct{}{}:
+		default:
+		}
+		_, _ = w.Write([]byte("restarting"))
 	})
 
 	server := gwf.NewHttpServer(&http.Server{
@@ -31,5 +34,8 @@ func main() {
 		Handler: r,
 	}, gwf.WithCloseFunc(closeFunc), gwf.WithLogger(logger), gwf.WithRestartChan(restartChan))
 
-	server.Start()
+	if err := server.Start(); err != nil {
+		logger.Error("服务运行失败", "error", err)
+		os.Exit(1)
+	}
 }
